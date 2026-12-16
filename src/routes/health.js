@@ -237,4 +237,57 @@ router.post(
   }
 );
 
+router.post(
+  '/api/validarclave',
+  verificarToken,
+  async (req, res) => {
+
+    const { contrasena } = req.body;
+
+    // Validar que se haya enviado la contraseña
+    if (!contrasena || typeof contrasena !== 'string') {
+      return res.status(400).json({
+        exito: false,
+        mensaje: 'Debe proporcionar una contraseña',
+      });
+    }
+
+    try {
+
+      const rows = await query(
+        getCompanyPool('043', 1),
+        `SELECT 1
+         FROM USU_DESPA
+         WHERE contrasena = $1
+         LIMIT 1`,
+        [contrasena]
+      );
+
+      if (rows.length === 0) {
+        return responseJson(res, 401, 'Clave incorrecta', {
+          exito: false,
+          mensaje: 'La clave ingresada no es válida',
+          valida: false,
+        });
+      }
+
+      return responseJson(res, 200, 'Clave válida', {
+        exito: true,
+        mensaje: 'Clave validada correctamente',
+        valida: true,
+      });
+
+    } catch (error) {
+
+      console.error('Error al validar clave:', error);
+
+      return responseJson(res, 503, 'Error al consultar la base', {
+        exito: false,
+        mensaje: error.message,
+        code: error.code,
+      });
+    }
+  }
+);
+
 export default router;
