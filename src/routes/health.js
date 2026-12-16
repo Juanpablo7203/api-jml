@@ -238,7 +238,7 @@ router.post(
 );
 
 router.post(
-  '/api/validardespa',
+  '/api/validarclave',
   verificarToken,
   async (req, res) => {
 
