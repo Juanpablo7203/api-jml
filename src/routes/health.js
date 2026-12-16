@@ -238,15 +238,15 @@ router.post(
 );
 
 router.post(
-  '/api/validarclave',
+  '/api/validardespa',
   verificarToken,
   async (req, res) => {
 
     const { contrasena } = req.body;
 
-    // Validar que se haya enviado la contraseña
+    // Validar que se reciba la contraseña
     if (!contrasena || typeof contrasena !== 'string') {
-      return res.status(400).json({
+      return responseJson(res, 400, 'Falta la contraseña', {
         exito: false,
         mensaje: 'Debe proporcionar una contraseña',
       });
@@ -256,30 +256,31 @@ router.post(
 
       const rows = await query(
         getCompanyPool('043', 1),
-        `SELECT 1
+        `SELECT nombre
          FROM USU_DESPA
-         WHERE contrasena = $1
+         WHERE trim(contrasena) = trim($1)
          LIMIT 1`,
-        [contrasena]
+        [contrasena],
       );
 
+      // Contraseña no encontrada
       if (rows.length === 0) {
-        return responseJson(res, 401, 'Clave incorrecta', {
+        return responseJson(res, 401, 'Contraseña incorrecta', {
           exito: false,
-          mensaje: 'La clave ingresada no es válida',
-          valida: false,
+          mensaje: 'La contraseña no es válida',
         });
       }
 
-      return responseJson(res, 200, 'Clave válida', {
+      // Contraseña válida
+      return responseJson(res, 200, 'ok', {
         exito: true,
-        mensaje: 'Clave validada correctamente',
-        valida: true,
+        mensaje: 'Contraseña válida',
+        nombre: rows[0].nombre,
       });
 
     } catch (error) {
 
-      console.error('Error al validar clave:', error);
+      console.error('Error al validar contraseña:', error);
 
       return responseJson(res, 503, 'Error al consultar la base', {
         exito: false,
