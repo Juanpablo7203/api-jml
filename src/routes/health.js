@@ -107,35 +107,56 @@ router.get(
   }
 });
 
+
 router.post(
-  '/api/confirma{/:numpedido/:sucursal}',
+  '/api/confirma/:numpedido/:sucursal',
   verificarToken,
   async (req, res) => {
 
-    const datos = req.body;
     const { numpedido, sucursal } = req.params;
+
+    // Recibir datos del body
+    const { usuario, codusu, datos } = req.body;
+
+    // ==========================================
+    // 1. VALIDACIONES
+    // ==========================================
 
     if (!numpedido || !sucursal) {
       return res.status(400).json({
         exito: false,
-        mensaje: 'folio y sucursal son obligatorios',
+        mensaje: 'Folio y sucursal son obligatorios'
+      });
+    }
+
+    if (!usuario || !codusu) {
+      return res.status(400).json({
+        exito: false,
+        mensaje: 'Usuario y código de usuario son obligatorios'
+      });
+    }
+
+    if (usuario.length > 50 || codusu.length > 10) {
+      return res.status(400).json({
+        exito: false,
+        mensaje: 'Usuario o código de usuario exceden el largo permitido'
       });
     }
 
     if (!Array.isArray(datos) || datos.length === 0) {
       return res.status(400).json({
         exito: false,
-        mensaje: 'El cuerpo debe ser un array JSON con elementos',
+        mensaje: 'Debe enviar al menos un producto'
       });
     }
 
-    // Validar datos antes de modificar la BD
+    // Validar productos
     for (const item of datos) {
 
       if (!item.codigo || item.cantidad === undefined) {
         return res.status(400).json({
           exito: false,
-          mensaje: 'Cada elemento debe contener codigo y cantidad',
+          mensaje: 'Cada elemento debe contener codigo y cantidad'
         });
       }
 
@@ -145,27 +166,32 @@ router.post(
       ) {
         return res.status(400).json({
           exito: false,
-          mensaje: `Cantidad inválida para el código ${item.codigo}`,
+          mensaje: `Cantidad inválida para el código ${item.codigo}`
         });
       }
     }
 
     try {
 
-      // Preparar los detalles para PostgreSQL
+      // ==========================================
+      // 2. PREPARAR DETALLES
+      // ==========================================
+
       const detalles = datos.map((item, index) => ({
         CODIGO: item.codigo,
         CANTIDAD: Number(item.cantidad),
-        INDICE: item.indice ?? index + 1,
+        INDICE: item.indice ?? index + 1
       }));
 
-      await withTransaction(
+      // ==========================================
+      // 3. EJECUTAR TRANSACCIÓN
+      // ==========================================
+
+      const codUnico = await withTransaction(
         getCompanyPool('043', 1),
         async (client) => {
 
-          // ==========================================
-          // 1. ACTUALIZAR NOTA_PED_DET
-          // ==========================================
+          // ACTUALIZAR NOTA_PED_DET
 
           for (const item of datos) {
 
@@ -179,7 +205,7 @@ router.post(
                 Number(item.cantidad),
                 item.codigo,
                 numpedido,
-                sucursal,
+                sucursal
               ]
             );
 
@@ -191,7 +217,7 @@ router.post(
           }
 
           // ==========================================
-          // 2. INSERTAR CODIGODESPA Y SUS DETALLES
+          // 4. INSERTAR DESPACHO EN POSTGRESQL
           // ==========================================
 
           const resultadoDespa = await client.query(
@@ -199,29 +225,32 @@ router.post(
                 $1::INTEGER,
                 $2::CHAR(3),
                 NOW()::TIMESTAMP,
-                $3::JSONB
+                $3::VARCHAR(50),
+                $4::VARCHAR(10),
+                $5::JSONB
              ) AS CODUNICO`,
             [
               numpedido,
               sucursal,
-              JSON.stringify(detalles),
+              usuario,
+              codusu,
+              JSON.stringify(detalles)
             ]
           );
 
-          const codUnico = resultadoDespa.rows[0].codunico;
-
-          // Retornar el código generado
-          return codUnico;
+          return resultadoDespa.rows[0].codunico;
 
         }
-      ).then((codUnico) => {
+      );
 
-        return responseJson(res, 200, 'ok', {
-          exito: true,
-          mensaje: 'Actualización y despacho registrados correctamente',
-          CODUNICO: codUnico,
-        });
+      // ==========================================
+      // 5. RESPUESTA
+      // ==========================================
 
+      return responseJson(res, 200, 'ok', {
+        exito: true,
+        mensaje: 'Actualización y despacho registrados correctamente',
+        CODUNICO: codUnico
       });
 
     } catch (error) {
@@ -231,11 +260,12 @@ router.post(
       return responseJson(res, 503, 'Error al actualizar', {
         exito: false,
         mensaje: error.message,
-        code: error.code,
+        code: error.code
       });
     }
   }
 );
+
 
 router.post(
   '/api/validarclave',
